@@ -141,6 +141,14 @@ def test_stored_row(data, fake):
     assert row["event_id"].startswith(RACE + ":") and row["text"] and row["created_at"]
 
 
+def test_model_defaults_to_served_setting(data, fake, monkeypatch, capsys):
+    from augur import config
+
+    monkeypatch.setenv(config.MODEL_ENV, "baseline")
+    assert narrate.main(["--race", RACE, "--data-dir", str(data)]) == 0
+    assert capsys.readouterr().out.strip().startswith(f"narrated {RACE}:")
+
+
 def test_not_analyzed_and_unknown_race(data, fake, capsys):
     assert narrate.main(["--race", RACE, "--model", "lightgbm", "--data-dir", str(data)]) == 1
     assert capsys.readouterr().out.strip() == f"race {RACE} is not analyzed for model lightgbm, run augur.analyze first"

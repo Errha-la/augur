@@ -352,7 +352,7 @@ On Ubuntu without `python3.X-venv`, create the venv with `python3 -m venv --with
 - **LLM text quality.** The grounding check covers numbers and driver codes only. In 7 of 118 English Abu Dhabi texts the `glm` model left stray tokens (Chinese, Cyrillic, or Polish fragments and glued words such as `ALOtekst` and `thistracks`); the 118 Traditional Chinese texts had none.
 - **Popover position during playback.** A number's chart popover can jump when its number re-renders while the replay is playing; pause first.
 - **Pit clock labels** overlap when cars run close together.
-- **OpenF1 can be slow.** `augur.ingest` retries HTTP 429 and 5xx three times (after 2, 4, and 8 s) but not a request that hits its 60 s timeout, so a slow OpenF1 fails that round; run `make demo` again, since downloaded responses stay cached.
+- **OpenF1 can be slow.** `augur.ingest` retries HTTP 429, 5xx, and network errors such as its 60 s timeout three times (after 2, 4, and 8 s); if a round still fails, run `make demo` again, since downloaded responses stay cached.
 
 ## Tests
 

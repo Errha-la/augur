@@ -39,7 +39,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="python -m augur.narrate", description="Generate and cache LLM commentary for race events."
     )
     p.add_argument("--race", required=True)
-    p.add_argument("--model", default=config.DEFAULT_MODEL)
+    p.add_argument("--model", default=None, help="default: the served model in settings")
     p.add_argument(
         "--narrator",
         default=None,
@@ -68,6 +68,8 @@ def _error_label(exc: Exception | None) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     data_dir: Path = args.data_dir if args.data_dir is not None else catalog.default_data_dir()
+    # Same model the API serves, so /events finds the commentary this run stores.
+    args.model = args.model or runtime_settings.current(data_dir).model
     store = ReplayStore(data_dir)
     race = store.get_race(args.race)
     if race is None:

@@ -352,7 +352,7 @@ npm --prefix frontend run dev                      # terminal 2: http://localhos
 - **LLM 文字品質。** Grounding 檢查只涵蓋數字和車手代號。在 118 段阿布達比英文賽評中，有 7 段 `glm` model 留下雜訊 token（中文、西里爾字母或波蘭文片段，以及 `ALOtekst`、`thistracks` 這類黏在一起的字）；118 段繁體中文賽評沒有。
 - **播放中 popover 的位置。** 重播進行中，數字重新 render 時它的圖表 popover 可能會跳動；請先暫停。
 - **Pit clock 標籤**在車輛很接近時會重疊。
-- **OpenF1 可能很慢。** `augur.ingest` 遇到 HTTP 429 和 5xx 會重試三次（等 2、4、8 s），但 request 超過 60 s timeout 不會重試，所以 OpenF1 很慢時該站會失敗；再跑一次 `make demo` 即可，已下載的回應會留在快取。
+- **OpenF1 可能很慢。** `augur.ingest` 遇到 HTTP 429、5xx 和網路錯誤（例如超過 60 s timeout）會重試三次（等 2、4、8 s）；如果該站還是失敗，再跑一次 `make demo` 即可，已下載的回應會留在快取。
 
 ## 測試
 

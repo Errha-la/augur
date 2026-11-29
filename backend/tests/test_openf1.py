@@ -263,6 +263,8 @@ class FakeOpener:
         self.urls.append(url)
         endpoint = url.removeprefix("https://api.openf1.org/v1/").split("?")[0]
         item = self.routes[endpoint].pop(0) if len(self.routes[endpoint]) > 1 else self.routes[endpoint][0]
+        if isinstance(item, OSError):
+            raise item
         if isinstance(item, int):
             raise urllib.error.HTTPError(url, item, "error", {}, io.BytesIO(b"{}"))
         if isinstance(item, tuple):
@@ -298,6 +300,15 @@ def test_retry_after_429_succeeds(tmp_path):
     assert client.session_list("drivers", 9472) == [driver()]
     assert len(opener.urls) == 3
     assert [s for s in clock.sleeps if s >= 2] == [2.0, 4.0]
+
+
+def test_retry_after_timeout_and_url_error(tmp_path):
+    routes = {"drivers": [TimeoutError("timed out"), urllib.error.URLError("reset"), [driver()]]}
+    client, opener, clock = make_client(tmp_path, routes)
+    assert client.session_list("drivers", 9472) == [driver()]
+    assert len(opener.urls) == 3
+    with pytest.raises(OpenF1Error, match="TimeoutError after 3 retries"):
+        make_client(tmp_path, {"laps": [TimeoutError("timed out")]})[0].session_list("laps", 9472)
 
 
 def test_gives_up_after_three_retries(tmp_path):

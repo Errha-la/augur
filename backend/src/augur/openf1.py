@@ -479,15 +479,19 @@ class OpenF1Client:
         while True:
             self._throttle()
             self.requests += 1
-            status, body = self._send(request)
+            try:
+                status, body = self._send(request)
+                failure = f"HTTP {status}"
+            except OSError as exc:  # socket timeout, URLError, connection reset: transient, retry
+                status, body, failure = None, b"", type(exc).__name__
             if status == 200:
                 break
             if status == 404 and _is_no_results(body):
                 return []
-            retryable = status == 429 or 500 <= status <= 599
+            retryable = status is None or status == 429 or 500 <= status <= 599
             if not retryable or attempt >= len(self._retry_waits):
                 tried = f" after {attempt} retries" if retryable else ""
-                raise OpenF1Error(f"OpenF1 {endpoint} request failed: HTTP {status}{tried}")
+                raise OpenF1Error(f"OpenF1 {endpoint} request failed: {failure}{tried}")
             self._sleep(self._retry_waits[attempt])
             attempt += 1
         try:
