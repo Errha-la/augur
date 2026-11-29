@@ -32,10 +32,10 @@ from augur import config
 from augur.feed import RaceFeed
 from augur.features import fuel_s_per_lap
 from augur.models.base import LapTimeModel
-from augur.models.degradation import current_stint_degradation, guarded_compound_slopes, guarded_slope
+from augur.models.degradation import current_stint_degradation, guarded_compound_slopes
 from augur.predictions import predictions_at
 from augur.state import race_state
-from augur.strategy import compound_offset, next_compound, pit_loss
+from augur.strategy import compound_offset, next_compound, pit_loss, projected_deg
 
 # Large enough to dominate any race time when ordering by (laps desc, time asc).
 _LAP_WEIGHT = 1e7
@@ -100,14 +100,6 @@ def _base_paces(
     else:
         field = 90.0
     return {code: out.get(code, (field, 0.0)) for code in codes}
-
-
-def projected_deg(fit, compound: str | None, guarded: Mapping[str, float]) -> float:
-    """Degradation projected to the flag: own fit from enough clean laps with a non-negative
-    slope, else the guarded compound slope; always within [0, DEG_CAP_S_PER_LAP]."""
-    trusted = fit is not None and fit.n >= config.POSITION_DEG_MIN_FIT_LAPS and fit.slope >= 0
-    value = fit.slope if trusted else guarded_slope(compound, guarded)
-    return min(config.DEG_CAP_S_PER_LAP, max(0.0, float(value)))
 
 
 def driver_starts(

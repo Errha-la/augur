@@ -10,6 +10,7 @@ Everything is computed from laps up to the replay lap only.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from statistics import median
 
@@ -80,11 +81,16 @@ class DriverState:
     noise_s: float
 
 
-def deg_or_fallback(value, compound: str | None, guarded: dict[str, float]) -> float:
-    """The driver's own stint slope when fitted, else the guarded compound slope."""
-    if value is not None and not math.isnan(value):
-        return float(value)
-    return guarded_slope(compound, guarded)
+def trusted_fit(fit) -> bool:
+    """A stint fit is trusted with enough clean laps and a non-negative slope."""
+    return fit is not None and fit.n >= config.POSITION_DEG_MIN_FIT_LAPS and fit.slope >= 0
+
+
+def projected_deg(fit, compound: str | None, guarded: Mapping[str, float]) -> float:
+    """Degradation projected to the flag: a trusted own fit, else the guarded compound slope;
+    always within [0, DEG_CAP_S_PER_LAP]."""
+    value = fit.slope if trusted_fit(fit) else guarded_slope(compound, guarded)
+    return min(config.DEG_CAP_S_PER_LAP, max(0.0, float(value)))
 
 
 def driver_state(laps: pd.DataFrame, total_laps: int, driver: str) -> DriverState | None:
@@ -95,8 +101,9 @@ def driver_state(laps: pd.DataFrame, total_laps: int, driver: str) -> DriverStat
     guarded = guarded_compound_slopes(laps, total_laps)
     compound = deg["compound"]
     fit = deg["fit"]
-    current_deg = deg_or_fallback(None if fit is None else fit.slope, compound, guarded)
-    if fit is not None:
+    current_deg = projected_deg(fit, compound, guarded)
+    # The fit's intercept only pairs with its own slope; otherwise rebuild base from recent laps.
+    if trusted_fit(fit) and fit.slope <= config.DEG_CAP_S_PER_LAP:
         base = fit.intercept
     else:
         own = laps[(laps["driver"] == driver) & clean_mask(laps)].tail(config.RECENT_PACE_LAPS)
@@ -112,7 +119,7 @@ def driver_state(laps: pd.DataFrame, total_laps: int, driver: str) -> DriverStat
         tyre_age=int(deg["tyre_life"] or 1),
         compound=compound,
         next_compound=nxt,
-        next_deg_s_per_lap=deg_or_fallback(None, nxt, guarded),
+        next_deg_s_per_lap=projected_deg(None, nxt, guarded),
         noise_s=max(config.NOISE_MIN_S, fit.residual_std if fit is not None else 0.0),
     )
 

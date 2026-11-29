@@ -5,7 +5,7 @@ import pytest
 from augur import config
 from augur.features import fuel_s_per_lap
 from augur.models.degradation import StintFit, guarded_compound_slopes
-from augur.positions import projected_deg
+from augur.strategy import projected_deg
 from augur.schema import LAP_COLUMNS
 
 

@@ -1,8 +1,9 @@
 import pandas as pd
 import pytest
 
+from augur.features import fuel_corrected
 from augur.schema import LAP_COLUMNS
-from augur.strategy import simulate, simulate_pit_laps
+from augur.strategy import driver_state, simulate, simulate_pit_laps
 
 
 def one_driver(total=57, upto=15, deg=0.05, compound="MEDIUM"):
@@ -50,6 +51,15 @@ def test_plans_keep_input_order_and_allow_no_stop():
         assert p["p10_s"] <= p["mean_s"] <= p["p90_s"]
 
 
+def test_short_negative_fit_falls_back_like_positions():
+    # Bahrain case from config: a 5-lap fit of -0.164 s/lap is not trusted.
+    state = driver_state(one_driver(upto=6, deg=-0.164), 57, "DDD")
+    assert 0.0 <= state.deg_s_per_lap <= 0.20 and state.deg_s_per_lap != pytest.approx(-0.164)
+    # Base comes from the last 3 clean laps (4-6, median lap 5), not the rejected fit's intercept.
+    recent = fuel_corrected(95.0 - 0.164 * 5, 5, 57)
+    assert state.base_s + state.deg_s_per_lap * 5 == pytest.approx(recent)
+
+
 def test_no_driver_state_returns_no_plans():
     out = simulate_pit_laps(one_driver(), 57, "XXX", 15, [18])
     assert out["plans"] == []
@@ -59,13 +69,13 @@ def test_no_driver_state_returns_no_plans():
 
 
 def test_shared_draws_decide_by_plan():
-    # Strong degradation: the earliest stop gives the freshest tyres for longest and is
-    # cheaper in every run, so with shared draws it wins every run.
-    laps = one_driver(deg=0.4)
+    # Degradation at the cap: the earliest stop gives the freshest tyres for longest, so with
+    # shared draws it wins almost every run (only the per-run slope draws can flip it).
+    laps = one_driver(deg=0.2)
     out = simulate(laps, 57, "DDD", 15, runs=1000, seed=42)
     best = out["strategies"][0]
     assert best["pit_lap"] == 16
-    assert best["win_probability"] == 1.0
+    assert best["win_probability"] >= 0.95
     assert sum(s["win_probability"] for s in out["strategies"]) == pytest.approx(1.0, abs=0.001)
 
 

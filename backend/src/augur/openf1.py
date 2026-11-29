@@ -11,9 +11,11 @@ Responses are cached as JSON lists under `<data_dir>/openf1-cache/`:
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -476,18 +478,25 @@ class OpenF1Client:
         url = self._url(endpoint, params)
         request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "augur-ingest"})
         attempt = 0
+        error: Exception | None = None
         while True:
             self._throttle()
             self.requests += 1
-            status, body = self._send(request)
+            try:
+                status, body = self._send(request)
+                failure, error = f"HTTP {status}", None
+            except (OSError, http.client.HTTPException) as exc:
+                if not _is_transient(exc):
+                    raise
+                status, body, failure, error = None, b"", f"{type(exc).__name__}: {exc}", exc
             if status == 200:
                 break
             if status == 404 and _is_no_results(body):
                 return []
-            retryable = status == 429 or 500 <= status <= 599
+            retryable = status is None or status == 429 or 500 <= status <= 599
             if not retryable or attempt >= len(self._retry_waits):
                 tried = f" after {attempt} retries" if retryable else ""
-                raise OpenF1Error(f"OpenF1 {endpoint} request failed: HTTP {status}{tried}")
+                raise OpenF1Error(f"OpenF1 {endpoint} request failed: {failure}{tried}") from error
             self._sleep(self._retry_waits[attempt])
             attempt += 1
         try:
@@ -508,6 +517,13 @@ class OpenF1Client:
             finally:
                 exc.close()
             return int(exc.code), body
+
+
+def _is_transient(exc: BaseException) -> bool:
+    """Timeouts, dropped connections and bodies cut off mid-read; not DNS, TLS or bad URLs."""
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    dropped = (TimeoutError, ConnectionError, ssl.SSLEOFError, ssl.SSLZeroReturnError, http.client.IncompleteRead)
+    return isinstance(reason, dropped)
 
 
 def _is_no_results(body: bytes) -> bool:

@@ -101,7 +101,7 @@ Every widget asks the API for the replay lap N and gets numbers computed only fr
 - Finishing order per run is by laps completed, then total time.
 - The delta fade (0.7) and the pace offset (0.30 s) were tuned with `augur.tune_sim` on 2024 rounds 12 to 23 only; the safety-car and VSC rates are estimates (about 0.45 safety cars and 0.35 VSCs per 57-lap race) checked against race-control counts on those races. None of them was fitted on the benchmark races (see [Benchmark](#benchmark)).
 
-The **strategy simulator** behind Pit window and the strategy table (`augur.strategy`) simulates one driver: `lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`, where a stop adds the pit loss, resets the tyre age, and changes pace by the compound offset. It compares pit plans by total race time over 1,000 seeded runs and assumes a green race.
+The **strategy simulator** behind Pit window and the strategy table (`augur.strategy`) simulates one driver: `lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`, where a stop adds the pit loss, resets the tyre age, and changes pace by the compound offset. It compares pit plans by total race time over 1,000 seeded runs and assumes a green race. Degradation uses the same trust rule and clamp as the position simulation (own fit only from 8+ clean laps with a non-negative slope, clamped to 0-0.20 s/lap), but its fallback slope shrinks toward the default compound slopes, not a circuit prior, so a strategy card can simulate a lower slope than the raw fit its degradation evidence shows.
 
 ### Race events with clickable numbers
 
@@ -183,7 +183,7 @@ AUGUR_NARRATOR=openai_compat AUGUR_LLM_BASE_URL=http://<host>:<port>/v1 AUGUR_LL
 # narrated 2024-24-abu-dhabi-grand-prix: <ok> ok, <rejected> rejected, <failed> failed, <cached> cached
 ```
 
-Run it again to retry rejected or failed events; cached events are skipped. Re-analyzing a race (`augur.analyze` or `augur.bench`) drops the cached commentary of every event whose evidence or template text changed, so run `augur.narrate` again afterwards. Start the API (`make dev-api`) with the same narrator variables, since it serves only the commentary cached for the current settings. The variables can also live in a git-ignored `.env` file loaded with `set -a; source .env; set +a`.
+Without `--model` it uses the served model from settings (`data/settings.json`, then `$AUGUR_MODEL`, then lightgbm). `augur.analyze` always defaults to lightgbm, so pass the same `--model` to both when the dashboard serves another model. Run it again to retry rejected or failed events; cached events are skipped. Re-analyzing a race (`augur.analyze` or `augur.bench`) drops the cached commentary of every event whose evidence or template text changed, so run `augur.narrate` again afterwards. Start the API (`make dev-api`) with the same narrator variables, since it serves only the commentary cached for the current settings. The variables can also live in a git-ignored `.env` file loaded with `set -a; source .env; set +a`.
 
 #### Switch the LLM
 
@@ -347,12 +347,13 @@ On Ubuntu without `python3.X-venv`, create the venv with `python3 -m venv --with
 ## Known issues
 
 - **Forecast calibration.** Per-race podium skill varies widely (see [Benchmark](#benchmark)), and forecasts above 0.8 are overconfident on the evaluation races.
+- **Old analyses are not marked stale by code updates.** Analysis is redone automatically only after retraining. After pulling a change to the simulators (such as the shared degradation rule), re-run `augur.analyze` and then `augur.narrate` so stored event evidence and commentary match the live charts.
 - **Strategy table and pit window can name different laps.** The strategy table and the event text compare only stops on lap N+1, N+3, N+5, and N+8, while the pit window scans every remaining lap, so its best lap can fall between or after those (lap 36 against lap 32 for ALB at lap 24 of Abu Dhabi).
 - **Playback speed.** At 4× the replay takes about 354 ms per lap instead of 250 ms in a production build, even with no widget on the board (five requests per lap plus rendering); the STRATEGY board takes about 379 to 467 ms (measured 2026-11-23).
 - **LLM text quality.** The grounding check covers numbers and driver codes only. In 7 of 118 English Abu Dhabi texts the `glm` model left stray tokens (Chinese, Cyrillic, or Polish fragments and glued words such as `ALOtekst` and `thistracks`); the 118 Traditional Chinese texts had none.
 - **Popover position during playback.** A number's chart popover can jump when its number re-renders while the replay is playing; pause first.
 - **Pit clock labels** overlap when cars run close together.
-- **OpenF1 can be slow.** `augur.ingest` retries HTTP 429 and 5xx three times (after 2, 4, and 8 s) but not a request that hits its 60 s timeout, so a slow OpenF1 fails that round; run `make demo` again, since downloaded responses stay cached.
+- **OpenF1 can be slow.** `augur.ingest` retries HTTP 429, 5xx, and network errors such as its 60 s timeout three times (after 2, 4, and 8 s); if a round still fails, run `make demo` again, since downloaded responses stay cached.
 
 ## Tests
 
