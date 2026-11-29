@@ -132,7 +132,7 @@ baseline: podium skill 61.7% vs current order, lap times match baseline (0.0%), 
 - **Lap times**: mean absolute error against the baseline model, which predicts no change from recent pace. `beat`, `trail`, or `match`.
 - **Event hit rate**: undercut and degradation calls that came true, over hits plus misses (calls the race ended before deciding are left out). These calls are rule-based, so the rate is the same for every model.
 
-The result goes to `bench/mymodel.json`, with the pooled scores, each race's scores (`per_race`), `seed`, `data_source`, and `augur_version`. A benchmark race without events or position predictions for your model (or analyzed before event outcomes existed) is analyzed first, which takes about half a minute per race. Your model's name and author appear on every Wrapped card.
+The result goes to `bench/mymodel.json`, with the pooled scores, each race's scores (`per_race`), `seed`, `data_source`, and `augur_version`. A benchmark race without events or position predictions for your model (or analyzed before event outcomes existed, or before your model was last trained) is analyzed first, which takes about half a minute per race. Your model's name and author appear on every Wrapped card.
 
 ## 4. Rules
 
@@ -152,6 +152,7 @@ The result goes to `bench/mymodel.json`, with the pooled scores, each race's sco
 | `benchmark race 2024-24-abu-dhabi-grand-prix is in the training set` (`augur.bench`, no file written) | The training races include 2024 Bahrain or Abu Dhabi | Retrain without them |
 | `missing race 2024-05, run augur.ingest first` | A training or test race is not downloaded (shown as `<year>-<round>` until ingested) | `python -m augur.ingest --year <year> --rounds <rounds>` |
 | `missing race 2024-01-bahrain-grand-prix, run augur.ingest first` (`augur.bench`, no file written) | A benchmark race is not downloaded | `python -m augur.ingest --year 2024 --rounds 1 24` |
+| `invalid trained_at <value> in data/models/mymodel_metrics.json` (`augur.bench`, no file written) | The metrics file was edited by hand and `trained_at` is not an ISO 8601 timestamp | Step 3 (retrain), or fix the value; a value without an offset is read as UTC |
 
 ## 6. Not supported yet
 

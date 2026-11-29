@@ -28,6 +28,8 @@ def trained(tmp_path_factory):
     for rnd, seed in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5)):
         write_synthetic_race(d, 2098, rnd, seed)
     train.train("baseline", [(2098, 1), (2098, 2)], [(2098, 3)], d)
+    # An analysis in the same second as training counts as stale; keep the tests independent of timing.
+    _set_trained_at(d, "2000-01-01T00:00:00+00:00")
     return d
 
 
@@ -154,3 +156,58 @@ def test_bench_reanalyzes_events_stored_without_outcomes(data, tmp_path):
 
     assert run(data, tmp_path / "two") == 0
     assert not any(bench.needs_analysis(ReplayStore(data), r, "baseline") for r in STAND_INS)
+
+
+def test_bench_reanalyzes_after_the_model_is_retrained(data, tmp_path):
+    from augur.models import registry
+    from augur.replay import ReplayStore
+
+    assert run(data, tmp_path / "one") == 0
+    assert not any(bench.needs_analysis(ReplayStore(data), r, "baseline") for r in STAND_INS)
+    # A retrain after the analysis: the stored events and positions came from the old model.
+    path = registry.metrics_path(data, "baseline")
+    metrics = json.loads(path.read_text())
+    path.write_text(json.dumps({**metrics, "trained_at": "2999-01-01T00:00:00+00:00"}))
+    assert all(bench.needs_analysis(ReplayStore(data), r, "baseline") for r in STAND_INS)
+
+
+def _set_trained_at(data, value: str) -> None:
+    from augur.models import registry
+
+    path = registry.metrics_path(data, "baseline")
+    path.write_text(json.dumps({**json.loads(path.read_text()), "trained_at": value}))
+
+
+# The spec example "analysis older than the model", row by row.
+@pytest.mark.parametrize(
+    ("trained_at", "again"),
+    [
+        ("2026-11-28T09:00:00+00:00", False),
+        ("2026-11-28T10:00:00+00:00", True),
+        ("2026-11-28T11:00:00", True),  # no offset, read as UTC
+    ],
+)
+def test_analysis_older_than_the_model_example(data, tmp_path, trained_at, again):
+    from augur import catalog
+    from augur.replay import ReplayStore
+
+    assert run(data, tmp_path / "one") == 0
+    conn = catalog.connect(data)
+    with conn:
+        conn.execute("UPDATE analyses SET analyzed_at = '2026-11-28T10:00:00+00:00'")
+    conn.close()
+    _set_trained_at(data, trained_at)
+    assert [bench.needs_analysis(ReplayStore(data), r, "baseline") for r in STAND_INS] == [again, again]
+
+
+def test_bench_refuses_an_unreadable_trained_at(data, tmp_path, capsys):
+    from augur.models import registry
+
+    assert run(data, tmp_path / "one") == 0
+    _set_trained_at(data, "yesterday")
+    out = tmp_path / "two"
+    assert run(data, out) == 1
+    assert capsys.readouterr().out.strip().splitlines()[-1] == (
+        f"invalid trained_at yesterday in {registry.metrics_path(data, 'baseline')}"
+    )
+    assert not (out / "baseline.json").exists()
