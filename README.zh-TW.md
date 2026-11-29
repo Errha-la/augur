@@ -101,7 +101,7 @@ Dashboard 是一塊 12 欄格線的白板，上面擺放 widget。可以選預�
 - 每次模擬的完賽順序依完成圈數，再依總時間決定。
 - 變化量淡出係數（0.7）和配速偏移（0.30 s）只用 2024 第 12 到 23 站以 `augur.tune_sim` 調整；安全車和虛擬安全車機率是估計值（每場 57 圈約 0.45 次安全車、0.35 次虛擬安全車），並和這些比賽的 race control 次數比對過。都沒有用 benchmark 比賽擬合（見 [Benchmark](#benchmark)）。
 
-Pit window 和策略表背後的**策略模擬器**（`augur.strategy`）只模擬一位車手：`lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`；進站會加上 pit loss、重設胎齡，並依配方改變配速。它跑 1,000 次 seeded 模擬，以總比賽時間比較各進站計畫，假設綠旗。衰退斜率的規則和名次模擬相同（只有 8 個以上 clean lap 且斜率不為負時才用自己的擬合，並限制在 0-0.20 s/lap），所以策略卡模擬用的斜率可能比衰退 evidence 顯示的原始擬合低。
+Pit window 和策略表背後的**策略模擬器**（`augur.strategy`）只模擬一位車手：`lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`；進站會加上 pit loss、重設胎齡，並依配方改變配速。它跑 1,000 次 seeded 模擬，以總比賽時間比較各進站計畫，假設綠旗。衰退斜率的採用規則和上下限和名次模擬相同（只有 8 個以上 clean lap 且斜率不為負時才用自己的擬合，並限制在 0-0.20 s/lap），但備用斜率是往預設配方斜率收斂，而不是賽道先驗，所以策略卡模擬用的斜率可能比衰退 evidence 顯示的原始擬合低。
 
 ### 可點擊數字的比賽事件
 
@@ -183,7 +183,7 @@ AUGUR_NARRATOR=openai_compat AUGUR_LLM_BASE_URL=http://<host>:<port>/v1 AUGUR_LL
 # narrated 2024-24-abu-dhabi-grand-prix: <ok> ok, <rejected> rejected, <failed> failed, <cached> cached
 ```
 
-沒給 `--model` 時，用設定裡目前提供的 model（`data/settings.json`，再來是 `$AUGUR_MODEL`，最後是 lightgbm）。再跑一次可以重試被拒絕或失敗的事件；已快取的事件會跳過。重新 analyze 一場比賽（`augur.analyze` 或 `augur.bench`）時，evidence 或 template 文字有變的事件，其快取賽評會被刪除，所以之後要再跑一次 `augur.narrate`。啟動 API（`make dev-api`）時要帶同樣的 narrator 變數，因為它只提供目前設定下快取的賽評。變數也可以寫在 git-ignored 的 `.env` 檔，用 `set -a; source .env; set +a` 載入。
+沒給 `--model` 時，用設定裡目前提供的 model（`data/settings.json`，再來是 `$AUGUR_MODEL`，最後是 lightgbm）。`augur.analyze` 一律預設 lightgbm，所以 dashboard 提供別的 model 時，兩個指令都要帶同樣的 `--model`。再跑一次可以重試被拒絕或失敗的事件；已快取的事件會跳過。重新 analyze 一場比賽（`augur.analyze` 或 `augur.bench`）時，evidence 或 template 文字有變的事件，其快取賽評會被刪除，所以之後要再跑一次 `augur.narrate`。啟動 API（`make dev-api`）時要帶同樣的 narrator 變數，因為它只提供目前設定下快取的賽評。變數也可以寫在 git-ignored 的 `.env` 檔，用 `set -a; source .env; set +a` 載入。
 
 #### 更換 LLM
 

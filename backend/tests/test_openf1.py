@@ -1,5 +1,6 @@
 import http.client
 import io
+import ssl
 import json
 import math
 import urllib.error
@@ -304,13 +305,20 @@ def test_retry_after_429_succeeds(tmp_path):
 
 
 def test_retry_after_timeout_and_url_error(tmp_path):
-    routes = {"drivers": [TimeoutError("timed out"), urllib.error.URLError("reset"), [driver()]]}
+    routes = {"drivers": [TimeoutError("timed out"), urllib.error.URLError(ConnectionResetError("reset")), [driver()]]}
     client, opener, clock = make_client(tmp_path, routes)
     assert client.session_list("drivers", 9472) == [driver()]
     assert len(opener.urls) == 3
     with pytest.raises(OpenF1Error, match="TimeoutError: timed out after 3 retries") as info:
         make_client(tmp_path, {"laps": [TimeoutError("timed out")]})[0].session_list("laps", 9472)
     assert isinstance(info.value.__cause__, TimeoutError)
+
+
+def test_tls_error_not_retried(tmp_path):
+    client, opener, _ = make_client(tmp_path, {"laps": [urllib.error.URLError(ssl.SSLCertVerificationError("bad"))]})
+    with pytest.raises(urllib.error.URLError):
+        client.session_list("laps", 9472)
+    assert len(opener.urls) == 1
 
 
 def test_retry_after_body_cut_off(tmp_path):

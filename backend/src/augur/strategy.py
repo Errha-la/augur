@@ -81,11 +81,15 @@ class DriverState:
     noise_s: float
 
 
+def trusted_fit(fit) -> bool:
+    """A stint fit is trusted with enough clean laps and a non-negative slope."""
+    return fit is not None and fit.n >= config.POSITION_DEG_MIN_FIT_LAPS and fit.slope >= 0
+
+
 def projected_deg(fit, compound: str | None, guarded: Mapping[str, float]) -> float:
-    """Degradation projected to the flag: own fit from enough clean laps with a non-negative
-    slope, else the guarded compound slope; always within [0, DEG_CAP_S_PER_LAP]."""
-    trusted = fit is not None and fit.n >= config.POSITION_DEG_MIN_FIT_LAPS and fit.slope >= 0
-    value = fit.slope if trusted else guarded_slope(compound, guarded)
+    """Degradation projected to the flag: a trusted own fit, else the guarded compound slope;
+    always within [0, DEG_CAP_S_PER_LAP]."""
+    value = fit.slope if trusted_fit(fit) else guarded_slope(compound, guarded)
     return min(config.DEG_CAP_S_PER_LAP, max(0.0, float(value)))
 
 
@@ -99,7 +103,7 @@ def driver_state(laps: pd.DataFrame, total_laps: int, driver: str) -> DriverStat
     fit = deg["fit"]
     current_deg = projected_deg(fit, compound, guarded)
     # The fit's intercept only pairs with its own slope; otherwise rebuild base from recent laps.
-    if fit is not None and fit.slope == current_deg:
+    if trusted_fit(fit) and fit.slope <= config.DEG_CAP_S_PER_LAP:
         base = fit.intercept
     else:
         own = laps[(laps["driver"] == driver) & clean_mask(laps)].tail(config.RECENT_PACE_LAPS)

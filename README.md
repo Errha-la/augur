@@ -101,7 +101,7 @@ Every widget asks the API for the replay lap N and gets numbers computed only fr
 - Finishing order per run is by laps completed, then total time.
 - The delta fade (0.7) and the pace offset (0.30 s) were tuned with `augur.tune_sim` on 2024 rounds 12 to 23 only; the safety-car and VSC rates are estimates (about 0.45 safety cars and 0.35 VSCs per 57-lap race) checked against race-control counts on those races. None of them was fitted on the benchmark races (see [Benchmark](#benchmark)).
 
-The **strategy simulator** behind Pit window and the strategy table (`augur.strategy`) simulates one driver: `lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`, where a stop adds the pit loss, resets the tyre age, and changes pace by the compound offset. It compares pit plans by total race time over 1,000 seeded runs and assumes a green race. Degradation follows the same rule as the position simulation (own fit only from 8+ clean laps with a non-negative slope, clamped to 0-0.20 s/lap), so a strategy card can simulate a lower slope than the raw fit its degradation evidence shows.
+The **strategy simulator** behind Pit window and the strategy table (`augur.strategy`) simulates one driver: `lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`, where a stop adds the pit loss, resets the tyre age, and changes pace by the compound offset. It compares pit plans by total race time over 1,000 seeded runs and assumes a green race. Degradation uses the same trust rule and clamp as the position simulation (own fit only from 8+ clean laps with a non-negative slope, clamped to 0-0.20 s/lap), but its fallback slope shrinks toward the default compound slopes, not a circuit prior, so a strategy card can simulate a lower slope than the raw fit its degradation evidence shows.
 
 ### Race events with clickable numbers
 
@@ -183,7 +183,7 @@ AUGUR_NARRATOR=openai_compat AUGUR_LLM_BASE_URL=http://<host>:<port>/v1 AUGUR_LL
 # narrated 2024-24-abu-dhabi-grand-prix: <ok> ok, <rejected> rejected, <failed> failed, <cached> cached
 ```
 
-Without `--model` it uses the served model from settings (`data/settings.json`, then `$AUGUR_MODEL`, then lightgbm). Run it again to retry rejected or failed events; cached events are skipped. Re-analyzing a race (`augur.analyze` or `augur.bench`) drops the cached commentary of every event whose evidence or template text changed, so run `augur.narrate` again afterwards. Start the API (`make dev-api`) with the same narrator variables, since it serves only the commentary cached for the current settings. The variables can also live in a git-ignored `.env` file loaded with `set -a; source .env; set +a`.
+Without `--model` it uses the served model from settings (`data/settings.json`, then `$AUGUR_MODEL`, then lightgbm). `augur.analyze` always defaults to lightgbm, so pass the same `--model` to both when the dashboard serves another model. Run it again to retry rejected or failed events; cached events are skipped. Re-analyzing a race (`augur.analyze` or `augur.bench`) drops the cached commentary of every event whose evidence or template text changed, so run `augur.narrate` again afterwards. Start the API (`make dev-api`) with the same narrator variables, since it serves only the commentary cached for the current settings. The variables can also live in a git-ignored `.env` file loaded with `set -a; source .env; set +a`.
 
 #### Switch the LLM
 

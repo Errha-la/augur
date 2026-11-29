@@ -484,8 +484,9 @@ class OpenF1Client:
             try:
                 status, body = self._send(request)
                 failure, error = f"HTTP {status}", None
-            # Socket timeout, URLError, connection reset, body cut off mid-read: retry.
             except (OSError, http.client.HTTPException) as exc:
+                if not _is_transient(exc):
+                    raise
                 status, body, failure, error = None, b"", f"{type(exc).__name__}: {exc}", exc
             if status == 200:
                 break
@@ -515,6 +516,12 @@ class OpenF1Client:
             finally:
                 exc.close()
             return int(exc.code), body
+
+
+def _is_transient(exc: BaseException) -> bool:
+    """Timeouts, dropped connections and bodies cut off mid-read; not DNS, TLS or bad URLs."""
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    return isinstance(reason, (TimeoutError, ConnectionError, http.client.IncompleteRead))
 
 
 def _is_no_results(body: bytes) -> bool:
