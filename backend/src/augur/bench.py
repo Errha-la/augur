@@ -8,7 +8,8 @@ simulator's constants) with the same code and writes ``bench/<name>-eval.json``;
 benchmark file is left untouched.
 
 Analyzes each benchmark race with the model when it has no events, no
-position predictions, or events stored before outcomes existed; then writes
+position predictions, events stored before outcomes existed, or an analysis
+no newer than the model's ``trained_at`` (the model was trained again); then writes
 ``bench/<name>.json`` with pooled and per-race scores and prints one summary
 line. Pooled scores pool checkpoint pairs, clean laps and events (see
 ``augur.scoring``), the same code the Wrapped endpoint uses.
@@ -81,12 +82,24 @@ def check(data_dir: Path, model_name: str, races: Sequence[str]) -> dict:
     return metrics
 
 
+def _utc(value: object, source: Path) -> datetime:
+    """An ISO 8601 timestamp from a metrics file; one without an offset is read as UTC."""
+    try:
+        dt = datetime.fromisoformat(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise BenchError(f"invalid trained_at {value} in {source}") from None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
 def needs_analysis(store: ReplayStore, race_id: str, model_name: str) -> bool:
     if not store.is_analyzed(race_id, model_name) or not store.has_positions(race_id, model_name):
         return True
     # Retrained since the analysis: the stored events and positions came from the old model.
+    # Both are stored to the second, so an equal value may be a retrain right after the analysis.
     trained_at = registry.read_metrics(store.data_dir, model_name).get("trained_at")
-    if trained_at and datetime.fromisoformat(store.analyzed_at(race_id, model_name)) < datetime.fromisoformat(trained_at):
+    if trained_at and datetime.fromisoformat(store.analyzed_at(race_id, model_name)) <= _utc(
+        trained_at, registry.metrics_path(store.data_dir, model_name)
+    ):
         return True
     race = store.get_race(race_id)
     events = store.events_until(race_id, model_name, int(race["total_laps"]))

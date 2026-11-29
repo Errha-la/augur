@@ -28,6 +28,8 @@ def trained(tmp_path_factory):
     for rnd, seed in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5)):
         write_synthetic_race(d, 2098, rnd, seed)
     train.train("baseline", [(2098, 1), (2098, 2)], [(2098, 3)], d)
+    # An analysis in the same second as training counts as stale; keep the tests independent of timing.
+    _set_trained_at(d, "2000-01-01T00:00:00+00:00")
     return d
 
 
@@ -167,3 +169,35 @@ def test_bench_reanalyzes_after_the_model_is_retrained(data, tmp_path):
     metrics = json.loads(path.read_text())
     path.write_text(json.dumps({**metrics, "trained_at": "2999-01-01T00:00:00+00:00"}))
     assert all(bench.needs_analysis(ReplayStore(data), r, "baseline") for r in STAND_INS)
+
+
+def _set_trained_at(data, value: str) -> None:
+    from augur.models import registry
+
+    path = registry.metrics_path(data, "baseline")
+    path.write_text(json.dumps({**json.loads(path.read_text()), "trained_at": value}))
+
+
+@pytest.mark.parametrize("offset", ["+00:00", ""])  # an offset-free value is read as UTC
+def test_bench_reanalyzes_when_trained_in_the_same_second(data, tmp_path, offset):
+    from augur.replay import ReplayStore
+
+    assert run(data, tmp_path / "one") == 0
+    store = ReplayStore(data)
+    # Both timestamps are stored to the second: equal may mean the retrain came after the analysis.
+    analyzed = store.analyzed_at(STAND_INS[0], "baseline")
+    _set_trained_at(data, analyzed.removesuffix("+00:00") + offset)
+    assert bench.needs_analysis(store, STAND_INS[0], "baseline")
+
+
+def test_bench_refuses_an_unreadable_trained_at(data, tmp_path, capsys):
+    from augur.models import registry
+
+    assert run(data, tmp_path / "one") == 0
+    _set_trained_at(data, "yesterday")
+    out = tmp_path / "two"
+    assert run(data, out) == 1
+    assert capsys.readouterr().out.strip().splitlines()[-1] == (
+        f"invalid trained_at yesterday in {registry.metrics_path(data, 'baseline')}"
+    )
+    assert not (out / "baseline.json").exists()
