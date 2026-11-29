@@ -178,16 +178,26 @@ def _set_trained_at(data, value: str) -> None:
     path.write_text(json.dumps({**json.loads(path.read_text()), "trained_at": value}))
 
 
-@pytest.mark.parametrize("offset", ["+00:00", ""])  # an offset-free value is read as UTC
-def test_bench_reanalyzes_when_trained_in_the_same_second(data, tmp_path, offset):
+# The spec example "analysis older than the model", row by row.
+@pytest.mark.parametrize(
+    ("trained_at", "again"),
+    [
+        ("2026-11-28T09:00:00+00:00", False),
+        ("2026-11-28T10:00:00+00:00", True),
+        ("2026-11-28T11:00:00", True),  # no offset, read as UTC
+    ],
+)
+def test_analysis_older_than_the_model_example(data, tmp_path, trained_at, again):
+    from augur import catalog
     from augur.replay import ReplayStore
 
     assert run(data, tmp_path / "one") == 0
-    store = ReplayStore(data)
-    # Both timestamps are stored to the second: equal may mean the retrain came after the analysis.
-    analyzed = store.analyzed_at(STAND_INS[0], "baseline")
-    _set_trained_at(data, analyzed.removesuffix("+00:00") + offset)
-    assert bench.needs_analysis(store, STAND_INS[0], "baseline")
+    conn = catalog.connect(data)
+    with conn:
+        conn.execute("UPDATE analyses SET analyzed_at = '2026-11-28T10:00:00+00:00'")
+    conn.close()
+    _set_trained_at(data, trained_at)
+    assert [bench.needs_analysis(ReplayStore(data), r, "baseline") for r in STAND_INS] == [again, again]
 
 
 def test_bench_refuses_an_unreadable_trained_at(data, tmp_path, capsys):
