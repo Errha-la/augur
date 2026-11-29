@@ -15,6 +15,7 @@ import http.client
 import json
 import os
 import re
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -521,7 +522,8 @@ class OpenF1Client:
 def _is_transient(exc: BaseException) -> bool:
     """Timeouts, dropped connections and bodies cut off mid-read; not DNS, TLS or bad URLs."""
     reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
-    return isinstance(reason, (TimeoutError, ConnectionError, http.client.IncompleteRead))
+    dropped = (TimeoutError, ConnectionError, ssl.SSLEOFError, ssl.SSLZeroReturnError, http.client.IncompleteRead)
+    return isinstance(reason, dropped)
 
 
 def _is_no_results(body: bytes) -> bool:

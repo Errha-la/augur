@@ -305,7 +305,7 @@ def test_retry_after_429_succeeds(tmp_path):
 
 
 def test_retry_after_timeout_and_url_error(tmp_path):
-    routes = {"drivers": [TimeoutError("timed out"), urllib.error.URLError(ConnectionResetError("reset")), [driver()]]}
+    routes = {"drivers": [TimeoutError("timed out"), urllib.error.URLError(ssl.SSLEOFError("eof")), [driver()]]}
     client, opener, clock = make_client(tmp_path, routes)
     assert client.session_list("drivers", 9472) == [driver()]
     assert len(opener.urls) == 3
