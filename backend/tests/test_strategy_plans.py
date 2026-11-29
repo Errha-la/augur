@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
 
+from augur.features import fuel_corrected
 from augur.schema import LAP_COLUMNS
 from augur.strategy import driver_state, simulate, simulate_pit_laps
 
@@ -54,6 +55,9 @@ def test_short_negative_fit_falls_back_like_positions():
     # Bahrain case from config: a 5-lap fit of -0.164 s/lap is not trusted.
     state = driver_state(one_driver(upto=6, deg=-0.164), 57, "DDD")
     assert 0.0 <= state.deg_s_per_lap <= 0.20 and state.deg_s_per_lap != pytest.approx(-0.164)
+    # Base comes from the last 3 clean laps (4-6, median lap 5), not the rejected fit's intercept.
+    recent = fuel_corrected(95.0 - 0.164 * 5, 5, 57)
+    assert state.base_s + state.deg_s_per_lap * 5 == pytest.approx(recent)
 
 
 def test_no_driver_state_returns_no_plans():
