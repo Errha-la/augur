@@ -151,7 +151,7 @@ def test_model_defaults_to_served_setting(data, fake, monkeypatch, capsys):
 
 def test_not_analyzed_and_unknown_race(data, fake, capsys):
     assert narrate.main(["--race", RACE, "--model", "lightgbm", "--data-dir", str(data)]) == 1
-    assert capsys.readouterr().out.strip() == f"race {RACE} is not analyzed for model lightgbm, run augur.analyze first"
+    assert capsys.readouterr().out.strip() == f"race {RACE} is not analyzed for model lightgbm, run augur.analyze --model lightgbm first"
     assert narrate.main(["--race", "nope", "--model", "baseline", "--data-dir", str(data)]) == 1
     assert capsys.readouterr().out.strip() == "race not found: nope"
 

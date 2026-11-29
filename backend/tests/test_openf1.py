@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import math
@@ -263,7 +264,7 @@ class FakeOpener:
         self.urls.append(url)
         endpoint = url.removeprefix("https://api.openf1.org/v1/").split("?")[0]
         item = self.routes[endpoint].pop(0) if len(self.routes[endpoint]) > 1 else self.routes[endpoint][0]
-        if isinstance(item, OSError):
+        if isinstance(item, (OSError, http.client.HTTPException)):
             raise item
         if isinstance(item, int):
             raise urllib.error.HTTPError(url, item, "error", {}, io.BytesIO(b"{}"))
@@ -307,8 +308,16 @@ def test_retry_after_timeout_and_url_error(tmp_path):
     client, opener, clock = make_client(tmp_path, routes)
     assert client.session_list("drivers", 9472) == [driver()]
     assert len(opener.urls) == 3
-    with pytest.raises(OpenF1Error, match="TimeoutError after 3 retries"):
+    with pytest.raises(OpenF1Error, match="TimeoutError: timed out after 3 retries") as info:
         make_client(tmp_path, {"laps": [TimeoutError("timed out")]})[0].session_list("laps", 9472)
+    assert isinstance(info.value.__cause__, TimeoutError)
+
+
+def test_retry_after_body_cut_off(tmp_path):
+    routes = {"drivers": [http.client.IncompleteRead(b"[{"), [driver()]]}
+    client, opener, _ = make_client(tmp_path, routes)
+    assert client.session_list("drivers", 9472) == [driver()]
+    assert len(opener.urls) == 2
 
 
 def test_gives_up_after_three_retries(tmp_path):

@@ -1,9 +1,10 @@
 """Generate and cache LLM commentary for a race's analyzed events.
 
 Usage:
-    python -m augur.narrate --race <race_id> [--model lightgbm] [--narrator gemini|openai_compat|none] [--data-dir DIR]
+    python -m augur.narrate --race <race_id> [--model <name>] [--narrator gemini|openai_compat|none] [--data-dir DIR]
 
-The narrator defaults to $AUGUR_NARRATOR, else gemini.
+The model defaults to the served model in settings (data/settings.json > $AUGUR_MODEL >
+lightgbm); the narrator defaults to $AUGUR_NARRATOR, else gemini.
 
 Reads the events stored by ``augur.analyze`` with their outcome fields removed,
 asks the narrator for commentary on each event without cached text, keeps only
@@ -18,7 +19,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from augur import catalog, config
+from augur import catalog
 from augur import settings as runtime_settings
 from augur.events.outcomes import OUTCOME_FIELDS
 from augur.narration import base
@@ -76,7 +77,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"race not found: {args.race}", flush=True)
         return 1
     if not store.is_analyzed(args.race, args.model):
-        print(f"race {args.race} is not analyzed for model {args.model}, run augur.analyze first", flush=True)
+        print(f"race {args.race} is not analyzed for model {args.model}, run augur.analyze --model {args.model} first", flush=True)
         return 1
     try:
         narrator = base.get_narrator(args.narrator or base.selected_narrator_name())

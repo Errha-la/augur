@@ -101,7 +101,7 @@ Dashboard 是一塊 12 欄格線的白板，上面擺放 widget。可以選預�
 - 每次模擬的完賽順序依完成圈數，再依總時間決定。
 - 變化量淡出係數（0.7）和配速偏移（0.30 s）只用 2024 第 12 到 23 站以 `augur.tune_sim` 調整；安全車和虛擬安全車機率是估計值（每場 57 圈約 0.45 次安全車、0.35 次虛擬安全車），並和這些比賽的 race control 次數比對過。都沒有用 benchmark 比賽擬合（見 [Benchmark](#benchmark)）。
 
-Pit window 和策略表背後的**策略模擬器**（`augur.strategy`）只模擬一位車手：`lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`；進站會加上 pit loss、重設胎齡，並依配方改變配速。它跑 1,000 次 seeded 模擬，以總比賽時間比較各進站計畫，假設綠旗。
+Pit window 和策略表背後的**策略模擬器**（`augur.strategy`）只模擬一位車手：`lap time = fuel-corrected pace at tyre age 0 + degradation × tyre age − fuel burn + noise`；進站會加上 pit loss、重設胎齡，並依配方改變配速。它跑 1,000 次 seeded 模擬，以總比賽時間比較各進站計畫，假設綠旗。衰退斜率的規則和名次模擬相同（只有 8 個以上 clean lap 且斜率不為負時才用自己的擬合，並限制在 0-0.20 s/lap），所以策略卡模擬用的斜率可能比衰退 evidence 顯示的原始擬合低。
 
 ### 可點擊數字的比賽事件
 
@@ -183,7 +183,7 @@ AUGUR_NARRATOR=openai_compat AUGUR_LLM_BASE_URL=http://<host>:<port>/v1 AUGUR_LL
 # narrated 2024-24-abu-dhabi-grand-prix: <ok> ok, <rejected> rejected, <failed> failed, <cached> cached
 ```
 
-再跑一次可以重試被拒絕或失敗的事件；已快取的事件會跳過。重新 analyze 一場比賽（`augur.analyze` 或 `augur.bench`）時，evidence 或 template 文字有變的事件，其快取賽評會被刪除，所以之後要再跑一次 `augur.narrate`。啟動 API（`make dev-api`）時要帶同樣的 narrator 變數，因為它只提供目前設定下快取的賽評。變數也可以寫在 git-ignored 的 `.env` 檔，用 `set -a; source .env; set +a` 載入。
+沒給 `--model` 時，用設定裡目前提供的 model（`data/settings.json`，再來是 `$AUGUR_MODEL`，最後是 lightgbm）。再跑一次可以重試被拒絕或失敗的事件；已快取的事件會跳過。重新 analyze 一場比賽（`augur.analyze` 或 `augur.bench`）時，evidence 或 template 文字有變的事件，其快取賽評會被刪除，所以之後要再跑一次 `augur.narrate`。啟動 API（`make dev-api`）時要帶同樣的 narrator 變數，因為它只提供目前設定下快取的賽評。變數也可以寫在 git-ignored 的 `.env` 檔，用 `set -a; source .env; set +a` 載入。
 
 #### 更換 LLM
 
@@ -347,6 +347,7 @@ npm --prefix frontend run dev                      # terminal 2: http://localhos
 ## 已知問題
 
 - **預測校準。** 各場的 podium skill 差異很大（見 [Benchmark](#benchmark)），高於 0.8 的預測在評估比賽中過度自信。
+- **程式更新不會讓舊的分析失效。** 只有重新訓練後才會自動重新分析。拉下會改動模擬器的更新（例如共用的衰退斜率規則）之後，請重跑 `augur.analyze` 再跑 `augur.narrate`，讓存下的事件 evidence 和賽評跟即時圖表一致。
 - **策略表和 pit window 可能指出不同的進站圈。** 策略表和事件文字只比較第 N+1、N+3、N+5、N+8 圈進站，pit window 則掃描之後的每一圈，所以它的最佳圈可能落在這些候選之間或之後（阿布達比第 24 圈的 ALB：第 36 圈對第 32 圈）。
 - **播放速度。** 在 production build 裡，4× 播放每圈約 354 ms 而不是 250 ms，即使 board 上沒有任何 widget 也一樣（每圈五個 request 加上 render）；STRATEGY board 約 379 到 467 ms（2026-11-23 實測）。
 - **LLM 文字品質。** Grounding 檢查只涵蓋數字和車手代號。在 118 段阿布達比英文賽評中，有 7 段 `glm` model 留下雜訊 token（中文、西里爾字母或波蘭文片段，以及 `ALOtekst`、`thistracks` 這類黏在一起的字）；118 段繁體中文賽評沒有。
